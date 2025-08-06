@@ -26,7 +26,7 @@ def create_energy_model(args, project_name, irrigation_area_m2):
     rainfall_daily_mm = get_rainfall_daily(args, project_name)
 
     # Retrieve capital prices for solar, battery, and diesel generators
-    solar_cap_cost, battery_la_cap_cost_kwh, battery_inverter_cap_cost_kw, diesel_cap_cost_kw = get_cap_cost(args)
+    solar_cap_cost, battery_cap_cost_kwh, diesel_cap_cost_kw = get_cap_cost(args)
 
     # create the model
     m = Model(f"{project_name}_model")
@@ -35,14 +35,13 @@ def create_energy_model(args, project_name, irrigation_area_m2):
     solar_cap = m.addVar(obj=solar_cap_cost, name='solar_cap')
     diesel_cap = m.addVar(obj=diesel_cap_cost_kw, name='diesel_cap')
     diesel_binary = m.addVar(vtype=GRB.BINARY, name='diesel_cap_binary')
-    battery_la_cap_kwh = m.addVar(obj=battery_la_cap_cost_kwh, name='batt_la_energy_cap')
-    battery_la_cap_kw = m.addVar(obj=battery_inverter_cap_cost_kw, name='batt_la_power_cap')
+    battery_cap_kwh = m.addVar(obj=battery_cap_cost_kwh, name='batt_cap')
 
     # constraints for technology availability
     if not args.solar_ava:
         m.addConstr(solar_cap == 0)
-    if not args.battery_la_ava:
-        m.addConstr(battery_la_cap_kwh == 0)
+    if not args.battery_ava:
+        m.addConstr(battery_cap_kwh == 0)
     if not args.diesel_ava:
         m.addConstr(diesel_cap == 0)
     else:
@@ -52,36 +51,30 @@ def create_energy_model(args, project_name, irrigation_area_m2):
             m.addConstr(diesel_binary == 1)
 
     # with input capacity constriants
-    motor_limit_cap = input_caps[4]
-    m.addConstr(battery_la_cap_kw + diesel_cap >= motor_limit_cap)
+    motor_limit_cap = input_caps[3]
+    m.addConstr(solar_cap + diesel_cap >= motor_limit_cap)
 
     # Handle fixed generation capacities
     if args.fixed_gen_caps:
         m.addConstr(solar_cap == input_caps[0])
-        m.addConstr(battery_la_cap_kwh == input_caps[1])
-        m.addConstr(battery_la_cap_kw == input_caps[2])
-        m.addConstr(diesel_cap == input_caps[3])
-
-    # battery capacity constraints
-    m.addConstr(battery_la_cap_kwh * (1 - args.battery_la_min_soc) * float(args.battery_la_p2e_ratio_range[0]) <=
-                battery_la_cap_kw)
-    m.addConstr(battery_la_cap_kwh * (1 - args.battery_la_min_soc) * float(args.battery_la_p2e_ratio_range[1]) >=
-                battery_la_cap_kw)
+        m.addConstr(battery_cap_kwh == input_caps[1])
+        m.addConstr(diesel_cap == input_caps[2])
     m.update()
 
     # Initialize time-series variables
     solar_util = m.addVars(trange, name='solar_util')
-    battery_la_charge = m.addVars(trange, name='batt_la_charge')
-    battery_la_discharge = m.addVars(trange, obj=args.nominal_discharge_cost_kwh, name='batt_la_discharge')
-    battery_la_level = m.addVars(trange, name='batt_la_level')
+    battery_charge = m.addVars(trange, name='batt_charge')
+    battery_discharge = m.addVars(trange, obj=args.nominal_discharge_cost_kwh, name='batt_discharge')
+    battery_level = m.addVars(trange, name='batt_level')
     diesel_kwh_fuel_cost = args.diesel_cost_liter * args.liter_per_kwh / args.diesel_eff
     diesel_gen = m.addVars(trange, obj=diesel_kwh_fuel_cost, name="diesel_gen")
+    dc_supply = m.addVars(trange, name='dc_supply')
 
     supply_deficit = m.addVars(trange, obj=args.deficit_penalty, name='supply_deficit')
     supply_deficit_binary = m.addVars(trange, vtype=GRB.BINARY, name='supply_deficit_binary', obj=0.1)
     curtailed_loads = m.addVars(trange, name='curtailed_loads')
 
-    # create commercial loads
+    # demand
     hh_load = m.addVars(trange, name='hh_load')
     biz_load = m.addVars(trange, name='biz_load')
     gm_load = m.addVars(trange, name='gm_load')
@@ -97,29 +90,34 @@ def create_energy_model(args, project_name, irrigation_area_m2):
 
         # solar and diesel generation constraint
         m.addConstr(diesel_gen[j] <= diesel_cap)
-        m.addConstr(solar_util[j] <= solar_cap * round(solar_po[j], 4))
+        m.addConstr(solar_util[j] <= solar_cap * round(solar_po[j], 4) * args.solar_dc_eff)
 
-        # Energy Balance
-        m.addConstr(solar_util[j] + diesel_gen[j] - battery_la_charge[j] + battery_la_discharge[j] ==
-                    hh_load[j] + biz_load[j] + gm_load[j] + irri_load[j] -
-                    curtailed_loads[j] - supply_deficit[j])
+        # Energy Balance    
+        # DC bus
+        m.addConstr(solar_util[j] - battery_charge[j] + battery_discharge[j] == dc_supply[j])  
+        m.addConstr(dc_supply[j] >= 0)
+        # AC bus 
+        m.addConstr(dc_supply[j] * args.inverter_eff  + diesel_gen[j] == 
+                    hh_load[j] + biz_load[j] + gm_load[j] + irri_load[j] - curtailed_loads[j] - supply_deficit[j])
 
         # curtailable load from those customers with high demand events.
         m.addConstr(curtailable_load[j] - curtailed_loads[j] == 0)
 
         # Battery operation constraints
-        m.addConstr(args.battery_la_eff * battery_la_charge[j] - battery_la_cap_kw <= 0)
-        m.addConstr(battery_la_discharge[j] / args.battery_la_eff - battery_la_cap_kw <= 0)
-        m.addConstr(battery_la_level[j] - battery_la_cap_kwh <= 0)
-        m.addConstr(battery_la_level[j] - battery_la_cap_kwh * args.battery_la_min_soc >= 0)
+        # since the size of the inverter is default as the solar cap, \n
+        # the battery discharge + solar utilization should be less than the solar cap
+        m.addConstr(battery_discharge[j] + solar_util[j] <= solar_cap)
+
+        m.addConstr(battery_level[j] - battery_cap_kwh <= 0)
+        m.addConstr(battery_level[j] - battery_cap_kwh * args.battery_min_soc >= 0)
 
         # Battery control
         if j == 0:
-            m.addConstr(battery_la_discharge[j] / args.battery_la_eff -
-                        args.battery_la_eff * battery_la_charge[j] == battery_la_level[T - 1] - battery_la_level[j])
+            m.addConstr(battery_discharge[j] / args.battery_eff -
+                        args.battery_eff * battery_charge[j] == battery_level[T - 1] - battery_level[j])
         else:
-            m.addConstr(battery_la_discharge[j] / args.battery_la_eff -
-                        args.battery_la_eff * battery_la_charge[j] == battery_la_level[j - 1] - battery_la_level[j])
+            m.addConstr(battery_discharge[j] / args.battery_eff -
+                        args.battery_eff * battery_charge[j] == battery_level[j - 1] - battery_level[j])
 
         if args.supply_deficit_sce:
             # quadratic, think to change;

@@ -4,11 +4,10 @@ from utils import get_args
 if __name__ == '__main__':
 
     args = get_args()
-    case_name_lists = [f'case_{str(i).zfill(3)}' for i in range(1, 201)]
+    case_name_lists = [f'case_{str(i).zfill(3)}' for i in range(100, 101)]
     for case_name in case_name_lists:
         print(f'Case Name: {case_name}')
         create_energy_model(args, case_name, irrigation_area_m2=0)
-
 
     # mg_lists = ['agoro', 'apwoyo', 'aweno-olwi', 'ayuu-alali', 'kapeta', 'labayango', 'lapidiyenyi', 
     #             'lelapwot', 'logwak', 'loromibeng', 'muddu-central', 'ngomoromo', 'otaa', 'paloga', 

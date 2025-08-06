@@ -1,6 +1,6 @@
 # Model run parameters
 data_dir: 'data_uploads/3types_integration'
-results_dir: 'model_results/3types_integration'
+results_dir: 'model_results/3types_integration_test'
 
 # scenario parameters
 fixed_gen_caps: False
@@ -12,7 +12,7 @@ allow_curtailable_load: False
 
 # scenario binary & technology availability
 solar_ava: True
-battery_la_ava: True
+battery_ava: True
 diesel_ava: False
 diesel_vali_cond: False
 
@@ -29,24 +29,17 @@ solver_method: -1
 model_time_limit: 2000
 
 # Solar generation
-solar_cost_kw: 960
-annualize_years_solar: 15
+solar_cost_kw: 692
+annualize_years_solar: 20
+solar_dc_eff: 0.95
+inverter_eff: 0.98
 
-# Battery. la: lead-acid; li: li-ion.
-battery_la_cost_kwh: 181
-battery_la_eff: 0.894      # round way efficiency 80%
-battery_la_min_soc: 0.4
-annualize_years_battery_la: 5
-#battery_li_cost_kwh: 461   # 139+20
-#battery_li_eff: 0.949     # round way efficiency 90%
-#battery_li_min_soc: 0.1
-#annualize_years_battery_li: 10
-
-battery_inverter_cost_kw: 173
-annualize_years_battery_inverter: 10
-battery_la_p2e_ratio_range: [0.01, 2]
-battery_li_p2e_ratio_range: [0.01, 2]
-nominal_discharge_cost_kwh: 0.0001 # avoiding non-necessary battery activity
+# Battery - li-ion
+battery_cost_kwh: 400
+battery_eff: 0.949     # round way efficiency 90%
+battery_min_soc: 0.1
+annualize_years_battery: 10
+nominal_discharge_cost_kwh: 0.0001  # avoiding non-necessary battery activity
 
 # Diesel
 diesel_cap_cost_kw: 808
@@ -76,3 +69,13 @@ nominal_water_discharge: 0.001
 deficit_penalty: 1 # panelty for deficit
 
 ## Add OM costs for solar, battery, diesel
+
+# UPDATE THE BATTERY MODELING, USE LI-ION BATTERY, AND NO SEPARATE BATTRY INVERTER
+# battery_la_cost_kwh: 181
+# battery_la_eff: 0.894      # round way efficiency 80%
+# battery_la_min_soc: 0.4
+# annualize_years_battery_la: 5
+# battery_inverter_cost_kw: 173
+# annualize_years_battery_inverter: 10
+# battery_la_p2e_ratio_range: [0.01, 2]
+# battery_li_p2e_ratio_range: [0.01, 2]

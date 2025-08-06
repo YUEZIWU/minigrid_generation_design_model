@@ -9,19 +9,18 @@ def results_retrieval(m, T_hours):
     node_df = pd.DataFrame()
     node_df['solar_cap_kw'] = [m.getVarByName('solar_cap').X]
     node_df['diesel_cap_kw'] = [m.getVarByName('diesel_cap').X]
-    node_df['batt_la_energy_cap_kwh'] = [m.getVarByName('batt_la_energy_cap').X]
-    node_df['batt_la_power_cap_kw'] = [m.getVarByName('batt_la_power_cap').X]
+    node_df['batt_cap_kwh'] = [m.getVarByName('batt_cap').X]
 
     # get the ts data
     variable_names = [
         'solar_util[{}]', 'diesel_gen[{}]',
-        'batt_la_level[{}]', 'batt_la_charge[{}]', 'batt_la_discharge[{}]',
+        'batt_level[{}]', 'batt_charge[{}]', 'batt_discharge[{}]',
         'hh_load[{}]', 'biz_load[{}]', 'gm_load[{}]', 'irri_load[{}]',
         'supply_deficit[{}]', 'curtailed_loads[{}]'
     ]
     ts_col_names = [
         'solar_util_kw', 'diesel_util_kw',
-        'batt_la_level_kwh', 'batt_la_charge_kw', 'batt_la_discharge_kw',
+        'batt_level_kwh', 'batt_charge_kw', 'batt_discharge_kw',
         'hh_load_kw', 'biz_load_kw', 'gm_load_kw', 'irri_load_kw',
         'supply_deficit_kw', 'curtailed_load_kw'
     ]
@@ -63,11 +62,10 @@ def process_results(args, caps_results, ts_results, project_name):
     avg_supply_deficit_kw = np.mean(ts_results.supply_deficit_kw)
 
     # total capital cost and operation cost
-    solar_cap_cost, battery_la_cap_cost_kwh, battery_inverter_cap_cost_kw, diesel_cap_cost_kw = get_cap_cost(args)
+    solar_cap_cost, battery_cap_cost_kwh, diesel_cap_cost_kw = get_cap_cost(args)
     total_solar_cost = np.sum(caps_results.solar_cap_kw) * solar_cap_cost
     total_diesel_cost = np.sum(caps_results.diesel_cap_kw) * diesel_cap_cost_kw
-    total_battery_cost = np.sum(caps_results.batt_la_energy_cap_kwh) * battery_la_cap_cost_kwh + \
-                            np.sum(caps_results.batt_la_power_cap_kw) * battery_inverter_cap_cost_kw
+    total_battery_cost = np.sum(caps_results.batt_cap_kwh) * battery_cap_cost_kwh
     diesel_d_p_kwh = args.diesel_cost_liter * args.liter_per_kwh / args.diesel_eff
     total_diesel_fuel_cost = np.sum(ts_results.diesel_util_kw) * diesel_d_p_kwh
 
@@ -78,8 +76,7 @@ def process_results(args, caps_results, ts_results, project_name):
 
     data_for_export['solar_cap_kw'] = [np.sum(caps_results.solar_cap_kw)]
     data_for_export['diesel_cap_kw'] = [np.sum(caps_results.diesel_cap_kw)]
-    data_for_export['battery_la_energy_cap_kwh'] = [np.sum(caps_results.batt_la_energy_cap_kwh)]
-    data_for_export['battery_inverter_cap_kw'] = [np.sum(caps_results.batt_la_power_cap_kw)]
+    data_for_export['battery_cap_kwh'] = [np.sum(caps_results.batt_cap_kwh)]
 
     data_for_export['peak_load_kw'] = [peak_total_demand]
     data_for_export['avg_load_kw'] = [avg_total_demand]

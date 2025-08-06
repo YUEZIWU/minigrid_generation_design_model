@@ -25,12 +25,12 @@ def get_cap_cost(args):
 
     # Annualize capacity costs for model
     annualization_solar = annualization_rate(args.i_rate, args.annualize_years_solar)
-    annualization_battery_la = annualization_rate(args.i_rate, args.annualize_years_battery_la)
-    annualization_battery_inverter = annualization_rate(args.i_rate, args.annualize_years_battery_inverter)
+    annualization_battery = annualization_rate(args.i_rate, args.annualize_years_battery)
+    # annualization_battery_inverter = annualization_rate(args.i_rate, args.annualize_years_battery_inverter)
     annualization_diesel = annualization_rate(args.i_rate, args.annualize_years_diesel)
 
     solar_cap_cost = years * annualization_solar * float(args.solar_cost_kw)
-    battery_la_cap_cost_kwh = years * annualization_battery_la * float(args.battery_la_cost_kwh)
-    battery_inverter_cap_cost_kw = years * annualization_battery_inverter * float(args.battery_inverter_cost_kw)
+    battery_cap_cost_kwh = years * annualization_battery * float(args.battery_cost_kwh)
+    # battery_inverter_cap_cost_kw = years * annualization_battery_inverter * float(args.battery_inverter_cost_kw)
     diesel_cap_cost_kw = years * annualization_diesel * float(args.diesel_cap_cost_kw) * args.reserve_req
-    return solar_cap_cost, battery_la_cap_cost_kwh, battery_inverter_cap_cost_kw, diesel_cap_cost_kw
+    return solar_cap_cost, battery_cap_cost_kwh, diesel_cap_cost_kw
