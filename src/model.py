@@ -26,7 +26,7 @@ def create_energy_model(args, project_name, irrigation_area_m2):
     rainfall_daily_mm = get_rainfall_daily(args, project_name)
 
     # Retrieve capital prices for solar, battery, and diesel generators
-    solar_cap_cost, battery_cap_cost_kwh, diesel_cap_cost_kw = get_cap_cost(args)
+    solar_cap_cost, battery_cap_cost_kwh, inverter_cap_cost_kw, diesel_cap_cost_kw = get_cap_cost(args)
 
     # create the model
     m = Model(f"{project_name}_model")
@@ -36,6 +36,7 @@ def create_energy_model(args, project_name, irrigation_area_m2):
     diesel_cap = m.addVar(obj=diesel_cap_cost_kw, name='diesel_cap')
     diesel_binary = m.addVar(vtype=GRB.BINARY, name='diesel_cap_binary')
     battery_cap_kwh = m.addVar(obj=battery_cap_cost_kwh, name='batt_cap')
+    inverter_cap = m.addVar(obj=inverter_cap_cost_kw, name='inverter_cap')
 
     # constraints for technology availability
     if not args.solar_ava:
@@ -50,15 +51,16 @@ def create_energy_model(args, project_name, irrigation_area_m2):
         if args.diesel_vali_cond:
             m.addConstr(diesel_binary == 1)
 
-    # with input capacity constriants
-    motor_limit_cap = input_caps[3]
-    m.addConstr(solar_cap + diesel_cap >= motor_limit_cap)
+    # the motor limit is the sum of the solar and diesel cap
+    motor_limit_cap = input_caps[4]
+    m.addConstr(inverter_cap + diesel_cap >= motor_limit_cap)
 
     # Handle fixed generation capacities
     if args.fixed_gen_caps:
         m.addConstr(solar_cap == input_caps[0])
         m.addConstr(battery_cap_kwh == input_caps[1])
-        m.addConstr(diesel_cap == input_caps[2])
+        m.addConstr(inverter_cap == input_caps[2])
+        m.addConstr(diesel_cap == input_caps[3])
     m.update()
 
     # Initialize time-series variables
@@ -96,7 +98,8 @@ def create_energy_model(args, project_name, irrigation_area_m2):
         # DC bus
         m.addConstr(solar_util[j] - battery_charge[j] + battery_discharge[j] == dc_supply[j])  
         m.addConstr(dc_supply[j] >= 0)
-        # AC bus 
+        m.addConstr(dc_supply[j] <= inverter_cap)
+        # AC bus
         m.addConstr(dc_supply[j] * args.inverter_eff  + diesel_gen[j] == 
                     hh_load[j] + biz_load[j] + gm_load[j] + irri_load[j] - curtailed_loads[j] - supply_deficit[j])
 
@@ -104,10 +107,6 @@ def create_energy_model(args, project_name, irrigation_area_m2):
         m.addConstr(curtailable_load[j] - curtailed_loads[j] == 0)
 
         # Battery operation constraints
-        # since the size of the inverter is default as the solar cap, \n
-        # the battery discharge + solar utilization should be less than the solar cap
-        m.addConstr(battery_discharge[j] + solar_util[j] <= solar_cap)
-
         m.addConstr(battery_level[j] - battery_cap_kwh <= 0)
         m.addConstr(battery_level[j] - battery_cap_kwh * args.battery_min_soc >= 0)
 
@@ -120,9 +119,8 @@ def create_energy_model(args, project_name, irrigation_area_m2):
                         args.battery_eff * battery_charge[j] == battery_level[j - 1] - battery_level[j])
 
         if args.supply_deficit_sce:
-            # quadratic, think to change;
-            # binary is introduced to control the deficit time series. If only energy considered,
-            # the deficit binary should be removed.
+            # binary is introduced to control the deficit time series (quadratic, maybe, change later). 
+            # If only energy considered, the deficit binary should be removed.
             m.addConstr(supply_deficit[j] <= (hh_load[j] + biz_load[j] + gm_load[j] +
                                               irri_load[j] - curtailed_loads[j]) * supply_deficit_binary[j])
             m.addConstr(supply_deficit[j] >= 0)

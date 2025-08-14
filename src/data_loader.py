@@ -21,7 +21,7 @@ def get_caps(args, project_name):
     csv_file = pd.read_csv(f'{args.data_dir}/{project_name}/caps.csv', index_col=0)
     caps = [csv_file['solar_cap_kw'].values[0],
             csv_file['batt_cap_kwh'].values[0],
-            # csv_file['inv_cap_kw'].values[0],
+            csv_file['inv_cap_kw'].values[0],
             csv_file['diesel_cap_kw'].values[0],
             csv_file['motor_kw'].values[0]]
     return caps
